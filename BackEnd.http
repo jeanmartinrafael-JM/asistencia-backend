@@ -1,11 +1,192 @@
 @host = https://localhost:7273
+@adminEmail = admin@asistencia.com
+@adminPassword = Admin12345
+@employeeEmail = empleado@asistencia.com
+@employeePassword = Empleado12345
 
-### Registrar
-POST {{host}}/api/auth/register
+### ------------------------------------------------------------------
+### AUTH
+### ------------------------------------------------------------------
+
+### Login Admin (guarda la cookie access_token)
+POST {{host}}/api/v1/auth/login
 Content-Type: application/json
 
 {
-  "name": "Yimi",
-  "email": "yimi@test.com",
-  "password": "Clave12345"
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
 }
+
+### Login Empleado
+### Si la cuenta está desactivada (IsActive = false) responde 401 { "message": "Cuenta desactivada" }
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{employeeEmail}}",
+  "password": "{{employeePassword}}"
+}
+
+### Usuario actual (requiere cookie)
+GET {{host}}/api/v1/auth/me
+
+### Listar usuarios (solo Admin)
+GET {{host}}/api/v1/auth/users
+
+### Obtener usuario por id (solo Admin). 404 si no existe
+GET {{host}}/api/v1/auth/users/2
+
+### Actualizar usuario (solo Admin). El email no se modifica
+### Password opcional: si se envía (mín. 8) se re-hashea; si se omite no se toca
+### 409 si se intenta quitar el rol Admin o desactivar al último administrador activo
+PUT {{host}}/api/v1/auth/users/2
+Content-Type: application/json
+
+{
+  "name": "Empleado Actualizado",
+  "role": "Employee",
+  "departmentId": 1,
+  "isActive": true,
+  "password": "NuevaClave123"
+}
+
+### Actualizar usuario sin cambiar la contraseña (omitiendo password)
+PUT {{host}}/api/v1/auth/users/2
+Content-Type: application/json
+
+{
+  "name": "Empleado Actualizado",
+  "role": "Employee",
+  "departmentId": 1,
+  "isActive": true
+}
+
+### Registrar usuario (solo Admin)
+POST {{host}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "name": "Nuevo Empleado",
+  "email": "nuevo@asistencia.com",
+  "password": "Clave12345",
+  "role": "Employee",
+  "departmentId": 1
+}
+
+### Eliminar usuario (solo Admin). 204; elimina sus asistencias por cascade
+### 409 si es la propia cuenta o si es el último administrador
+DELETE {{host}}/api/v1/auth/users/3
+
+### Logout (borra la cookie)
+POST {{host}}/api/v1/auth/logout
+
+### ------------------------------------------------------------------
+### DEPARTMENTS
+### ------------------------------------------------------------------
+
+### Listar departamentos (cualquier usuario autenticado)
+GET {{host}}/api/v1/departments
+
+### Obtener departamento por id
+GET {{host}}/api/v1/departments/1
+
+### Crear departamento (solo Admin)
+POST {{host}}/api/v1/departments
+Content-Type: application/json
+
+{
+  "name": "Ventas",
+  "description": "Departamento de ventas y atención al cliente"
+}
+
+### Actualizar departamento (solo Admin)
+PUT {{host}}/api/v1/departments/3
+Content-Type: application/json
+
+{
+  "name": "Ventas y Marketing",
+  "description": "Departamento de ventas, marketing y atención al cliente"
+}
+
+### Eliminar departamento (solo Admin)
+DELETE {{host}}/api/v1/departments/3
+
+### ------------------------------------------------------------------
+### ATTENDANCES - MARCACIONES DEL DÍA (usuario autenticado)
+### ------------------------------------------------------------------
+
+### Asistencia de hoy del usuario autenticado (204 si todavía no marcó)
+### La respuesta incluye isLate, lateMinutes y lateText
+GET {{host}}/api/v1/attendances/today
+
+### Marcar entrada de hoy (hora local del servidor). 409 si ya existe el registro
+### La respuesta incluye isLate, lateMinutes y lateText (p. ej. entrada 08:15 -> "15 min tarde")
+POST {{host}}/api/v1/attendances/check-in
+
+### Marcar salida de hoy (hora local del servidor). 409 si no marcó entrada o ya marcó salida
+POST {{host}}/api/v1/attendances/check-out
+
+### ------------------------------------------------------------------
+### ATTENDANCES - CRUD (solo Admin; el Employee usa las marcaciones)
+### ------------------------------------------------------------------
+
+### Listar asistencias (Employee ve solo las suyas; Admin ve todas)
+### Cada elemento incluye isLate, lateMinutes y lateText
+GET {{host}}/api/v1/attendances
+
+### Filtrar asistencias por usuario (solo Admin). UserId = Id interno del usuario
+GET {{host}}/api/v1/attendances?userId=2
+
+### Obtener asistencia por id
+GET {{host}}/api/v1/attendances/1
+
+### Crear asistencia (solo Admin). Sin userId, queda a nombre del Admin
+### Entrada 08:00 -> isLate=false, lateMinutes=0, lateText="A tiempo"
+POST {{host}}/api/v1/attendances
+Content-Type: application/json
+
+{
+  "date": "2026-12-19",
+  "checkIn": "08:00:00",
+  "checkOut": "17:00:00",
+  "notes": "Jornada completa"
+}
+
+### Crear asistencia con llegada tarde (15 min)
+### Respuesta: isLate=true, lateMinutes=15, lateText="15 min tarde"
+POST {{host}}/api/v1/attendances
+Content-Type: application/json
+
+{
+  "date": "2026-12-19",
+  "checkIn": "08:15:00",
+  "checkOut": "17:00:00",
+  "notes": "Llegó 15 minutos tarde"
+}
+
+### Crear asistencia para otro usuario (solo Admin, con userId)
+### Entrada 09:15 -> isLate=true, lateMinutes=75, lateText="1h 15min tarde"
+POST {{host}}/api/v1/attendances
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "date": "2026-12-19",
+  "checkIn": "09:15:00",
+  "checkOut": "18:00:00",
+  "notes": "Creada por el administrador"
+}
+
+### Actualizar asistencia (solo Admin)
+PUT {{host}}/api/v1/attendances/1
+Content-Type: application/json
+
+{
+  "date": "2026-12-19",
+  "checkIn": "08:00:00",
+  "checkOut": "17:30:00",
+  "notes": "Salió 30 minutos más tarde"
+}
+
+### Eliminar asistencia (solo Admin)
+DELETE {{host}}/api/v1/attendances/1

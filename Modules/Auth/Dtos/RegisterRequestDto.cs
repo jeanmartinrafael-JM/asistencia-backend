@@ -17,4 +17,11 @@ public class RegisterRequestDto {
   [Required(ErrorMessage = "La contraseña es requerida")]
   [MinLength(8, ErrorMessage = "La contraseña debe tener mínimo 8 caracteres")]
   public required string Password { get; set; }
+
+  [Required(ErrorMessage = "El rol es requerido")]
+  [RegularExpression("^(Admin|Employee)$", ErrorMessage = "El rol debe ser Admin o Employee")]
+  public string Role { get; set; } = "Employee";
+
+  [Range(1, int.MaxValue, ErrorMessage = "El departamento indicado no es válido")]
+  public int? DepartmentId { get; set; }
 }
